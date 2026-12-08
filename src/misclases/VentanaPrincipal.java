@@ -233,7 +233,7 @@ public class VentanaPrincipal extends JFrame {
             etiquetaTotal.setText(String.format(Locale.US, "S/ %.2f", totalAPagar));
             etiquetaMensaje.setForeground(COLOR_GRIS);
             etiquetaMensaje.setText(descuento > 0
-                    ? "✔ Se aplicó el 10% de descuento."
+                    ? "Se aplicó el 10% de descuento."
                     : "No alcanza el mínimo de S/200: sin descuento.");
         } catch (NumberFormatException ex) {
             mostrarError("Ingresa un número válido, por ejemplo 250.50");
