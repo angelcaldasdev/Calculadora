@@ -2,8 +2,15 @@ package misclasses;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.KeyEventDispatcher;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -13,79 +20,100 @@ import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 
 /**
- * Ventana de la calculadora científica (Swing).
- * Usa la clase CalculadoraCientifica para hacer todos los cálculos.
- *
- * Funcionamiento: igual que una calculadora de bolsillo.
- *  - Operadores de dos números (+, -, *, /, x^y, mod): se escribe un número,
- *    se pulsa el operador, se escribe el segundo número y se pulsa "=".
- *  - Funciones de un número (sin, cos, log, sqrt...): se aplican de inmediato
- *    al número que está en pantalla.
+ * Ventana principal de la calculadora científica en Java Swing.
+ * Delega los cálculos matemáticos a {@link CalculadoraCientifica} y permite
+ * operar tanto con el ratón como directamente desde el teclado.
  */
 public class VentanaCalculadoraCientifica extends JFrame {
 
     // ===================================================================
-    // BLOQUE A: atributos y estructura de la ventana
+    // 1. CONSTANTES DE DISEÑO Y ETIQUETAS
     // ===================================================================
 
-    // Objeto con toda la lógica matemática
-    private final CalculadoraCientifica calculadora = new CalculadoraCientifica();
+    private static final Color COLOR_FONDO_VENTANA    = new Color(30, 34, 42);
+    private static final Color COLOR_PANEL_PANTALLA   = new Color(42, 48, 60);
+    private static final Color COLOR_TEXTO_PRINCIPAL  = new Color(235, 240, 245);
+    private static final Color COLOR_TEXTO_ESTADO     = new Color(156, 168, 184);
+    private static final Color COLOR_BORDE_SUAVE      = new Color(72, 82, 100);
 
-    // Componentes de la ventana
-    private JTextField campoPantalla;     // muestra el número actual
-    private JLabel etiquetaEstado;        // muestra DEG/RAD y la operación pendiente
-    private JButton botonModoAngulo;      // botón DEG/RAD (guardamos la referencia para cambiarle el texto)
+    private static final Color COLOR_BOTON_NUMERO     = new Color(68, 96, 138);
+    private static final Color COLOR_BOTON_CIENTIFICO = new Color(92, 82, 130);
+    private static final Color COLOR_BOTON_OPERADOR   = new Color(168, 118, 62);
+    private static final Color COLOR_BOTON_BORRAR     = new Color(166, 76, 82);
+    private static final Color COLOR_BOTON_IGUAL      = new Color(66, 138, 104);
 
-    // Estado de la calculadora
-    private double primerNumero = 0;           // primer número de una operación (ej: el 5 en 5 + 3)
-    private String operadorPendiente = "";     // operador elegido (ej: "+"), vacío si no hay
-    private boolean esperandoNuevoNumero = true; // true = el siguiente dígito empieza un número nuevo
-    private boolean hayError = false;          // true = se mostró un error, solo funciona "C"
-
-    // Etiquetas de los botones, fila por fila (7 filas x 5 columnas)
     private static final String[] ETIQUETAS_BOTONES = {
-        "DEG", "pi",  "e",   "C",   "DEL",
-        "sin", "cos", "tan", "1/x", "/",
+        "DEG", "pi",  "e",    "C",   "DEL",
+        "sin", "cos", "tan",  "1/x", "/",
         "log", "ln",  "sqrt", "x^2", "*",
-        "x^y", "7",   "8",   "9",   "-",
-        "n!",  "4",   "5",   "6",   "+",
-        "abs", "1",   "2",   "3",   "mod",
-        "+/-", "0",   ".",   "%",   "="
+        "x^y", "7",   "8",    "9",   "-",
+        "n!",  "4",   "5",    "6",   "+",
+        "abs", "1",   "2",    "3",   "mod",
+        "+/-", "0",   ".",    "%",   "="
     };
 
-    /** Constructor: arma toda la ventana. */
+    // ===================================================================
+    // 2. COMPONENTES Y ESTADO DE LA CALCULADORA
+    // ===================================================================
+
+    private final CalculadoraCientifica calculadora = new CalculadoraCientifica();
+
+    private JPanel panelPantalla;
+    private JPanel panelBotones;
+    private JTextField campoPantalla;
+    private JLabel etiquetaEstado;
+    private JButton botonModoAngulo;
+    private KeyEventDispatcher despachadorTeclado;
+
+    private double primerNumero = 0;
+    private String operadorPendiente = "";
+    private boolean esperandoNuevoNumero = true;
+    private boolean hayError = false;
+
     public VentanaCalculadoraCientifica() {
         configurarVentana();
         crearPantalla();
         crearPanelBotones();
+        aplicarEstilosVisuales();
+        configurarTecladoGlobal();
         actualizarEtiquetaEstado();
     }
 
-    /** Configura título, tamaño y comportamiento al cerrar. */
+    // ===================================================================
+    // 3. CONSTRUCCIÓN Y ESTILO VISUAL
+    // ===================================================================
+
     private void configurarVentana() {
         setTitle("Calculadora Científica");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(420, 640);
-        setLocationRelativeTo(null); // centra la ventana en la pantalla
+        setSize(430, 650);
+        setMinimumSize(new Dimension(380, 560));
+        setLocationRelativeTo(null);
         setLayout(new BorderLayout(8, 8));
+
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent e) {
+                limpiarDespachadorTeclado();
+            }
+        });
     }
 
     /** Crea la parte de arriba: etiqueta de estado + pantalla de números. */
     private void crearPantalla() {
-        JPanel panelPantalla = new JPanel(new BorderLayout());
-        panelPantalla.setBorder(BorderFactory.createEmptyBorder(10, 10, 0, 10));
+        panelPantalla = new JPanel(new BorderLayout(0, 4));
+        panelPantalla.setBorder(BorderFactory.createEmptyBorder(12, 12, 4, 12));
 
         etiquetaEstado = new JLabel(" ");
         etiquetaEstado.setHorizontalAlignment(SwingConstants.RIGHT);
-        etiquetaEstado.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-        etiquetaEstado.setForeground(Color.GRAY);
+        etiquetaEstado.setFont(new Font("Segoe UI", Font.BOLD, 13));
 
         campoPantalla = new JTextField("0");
-        campoPantalla.setEditable(false); // solo se escribe con los botones
+        campoPantalla.setEditable(false);
+        campoPantalla.setFocusable(false);
         campoPantalla.setHorizontalAlignment(SwingConstants.RIGHT);
         campoPantalla.setFont(new Font("Segoe UI", Font.BOLD, 34));
-        campoPantalla.setBackground(Color.WHITE);
-        campoPantalla.setPreferredSize(new java.awt.Dimension(0, 70));
+        campoPantalla.setPreferredSize(new Dimension(0, 74));
 
         panelPantalla.add(etiquetaEstado, BorderLayout.NORTH);
         panelPantalla.add(campoPantalla, BorderLayout.CENTER);
@@ -98,50 +126,148 @@ public class VentanaCalculadoraCientifica extends JFrame {
 
     /** Crea la cuadrícula de botones a partir del arreglo ETIQUETAS_BOTONES. */
     private void crearPanelBotones() {
-        JPanel panelBotones = new JPanel(new GridLayout(7, 5, 6, 6));
-        panelBotones.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        panelBotones = new JPanel(new GridLayout(7, 5, 8, 8));
+        panelBotones.setBorder(BorderFactory.createEmptyBorder(6, 12, 12, 12));
 
         for (String etiqueta : ETIQUETAS_BOTONES) {
-            JButton boton = new JButton(etiqueta);
-            boton.setFont(new Font("Segoe UI", Font.BOLD, 16));
-            boton.setFocusPainted(false);
-            // Importante: fijamos el comando para que NO cambie cuando cambiemos el texto (DEG <-> RAD)
-            boton.setActionCommand(etiqueta);
-            boton.setBackground(obtenerColorBoton(etiqueta));
-            boton.addActionListener(evento -> manejarComando(evento.getActionCommand()));
-
-            if (etiqueta.equals("DEG")) {
+            JButton boton = crearBoton(etiqueta);
+            if ("DEG".equals(etiqueta)) {
                 botonModoAngulo = boton;
             }
             panelBotones.add(boton);
         }
+
         add(panelBotones, BorderLayout.CENTER);
     }
 
-    /** Devuelve un color según el tipo de botón (números, igual, funciones). */
+    private JButton crearBoton(String etiqueta) {
+        JButton boton = new JButton(etiqueta);
+        boton.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        boton.setActionCommand(etiqueta);
+        boton.setFocusPainted(false);
+        boton.setFocusable(false);
+        boton.setContentAreaFilled(true);
+        boton.setOpaque(true);
+        boton.setBorderPainted(false);
+        boton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        boton.setBackground(obtenerColorBoton(etiqueta));
+        boton.setForeground(COLOR_TEXTO_PRINCIPAL);
+        boton.addActionListener(evento -> manejarComando(evento.getActionCommand()));
+        return boton;
+    }
+
     private Color obtenerColorBoton(String etiqueta) {
         if (etiqueta.matches("[0-9.]")) {
-            return new Color(250, 250, 250);   // números: casi blanco
+            return COLOR_BOTON_NUMERO;
         }
-        if (etiqueta.equals("=")) {
-            return new Color(120, 200, 140);   // igual: verde
+        if ("=".equals(etiqueta)) {
+            return COLOR_BOTON_IGUAL;
         }
-        if (etiqueta.equals("C") || etiqueta.equals("DEL")) {
-            return new Color(240, 150, 150);   // borrar: rojo suave
+        if ("C".equals(etiqueta) || "DEL".equals(etiqueta)) {
+            return COLOR_BOTON_BORRAR;
         }
-        return new Color(215, 225, 240);       // operadores y funciones: azul claro
+        if (etiqueta.matches("[+\\-*/]") || "x^y".equals(etiqueta) || "mod".equals(etiqueta)) {
+            return COLOR_BOTON_OPERADOR;
+        }
+        return COLOR_BOTON_CIENTIFICO;
+    }
+
+    private void aplicarEstilosVisuales() {
+        getContentPane().setBackground(COLOR_FONDO_VENTANA);
+        panelPantalla.setBackground(COLOR_FONDO_VENTANA);
+        panelBotones.setBackground(COLOR_FONDO_VENTANA);
+
+        etiquetaEstado.setForeground(COLOR_TEXTO_ESTADO);
+
+        campoPantalla.setBackground(COLOR_PANEL_PANTALLA);
+        campoPantalla.setForeground(COLOR_TEXTO_PRINCIPAL);
+        campoPantalla.setCaretColor(COLOR_TEXTO_PRINCIPAL);
+        campoPantalla.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(COLOR_BORDE_SUAVE, 2, true),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)
+        ));
     }
 
     // ===================================================================
-    // BLOQUE C: lógica de eventos (qué pasa al pulsar cada botón)
+    // 4. ENTRADA POR TECLADO GLOBAL
     // ===================================================================
 
-    /** Recibe el texto del botón pulsado y decide qué hacer. */
+    private void configurarTecladoGlobal() {
+        limpiarDespachadorTeclado();
+        despachadorTeclado = evento -> {
+            if (evento.getID() != KeyEvent.KEY_PRESSED || !isShowing() || !isActive()) {
+                return false;
+            }
+
+            char caracter = evento.getKeyChar();
+            int codigo = evento.getKeyCode();
+
+            if (Character.isDigit(caracter)) {
+                manejarComando(String.valueOf(caracter));
+                return true;
+            }
+
+            if (caracter == '.' || caracter == ',') {
+                manejarComando(".");
+                return true;
+            }
+
+            switch (caracter) {
+                case '+', '-', '*', '/' -> {
+                    manejarComando(String.valueOf(caracter));
+                    return true;
+                }
+                case '^' -> {
+                    manejarComando("x^y");
+                    return true;
+                }
+                case '%' -> {
+                    manejarComando("%");
+                    return true;
+                }
+                case '=' -> {
+                    manejarComando("=");
+                    return true;
+                }
+                default -> {
+                    // Se evalúan teclas especiales por código a continuación
+                }
+            }
+
+            if (codigo == KeyEvent.VK_ENTER) {
+                manejarComando("=");
+                return true;
+            }
+            if (codigo == KeyEvent.VK_BACK_SPACE) {
+                manejarComando("DEL");
+                return true;
+            }
+            if (codigo == KeyEvent.VK_ESCAPE || Character.toLowerCase(caracter) == 'c') {
+                manejarComando("C");
+                return true;
+            }
+
+            return false;
+        };
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(despachadorTeclado);
+    }
+
+    private void limpiarDespachadorTeclado() {
+        if (despachadorTeclado != null) {
+            KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(despachadorTeclado);
+            despachadorTeclado = null;
+        }
+    }
+
+    // ===================================================================
+    // 5. LÓGICA DE OPERACIONES Y COMANDOS
+    // ===================================================================
+
     private void manejarComando(String comando) {
-        // Si hubo un error, solo dejamos usar "C" para limpiar
-        if (hayError && !comando.equals("C")) {
+        if (hayError && !"C".equals(comando)) {
             return;
         }
+
         try {
             switch (comando) {
                 case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" -> agregarDigito(comando);
@@ -165,7 +291,7 @@ public class VentanaCalculadoraCientifica extends JFrame {
     /** Agrega un dígito (0-9) al número que se está escribiendo. */
     private void agregarDigito(String digito) {
         String textoActual = campoPantalla.getText();
-        if (esperandoNuevoNumero || textoActual.equals("0")) {
+        if (esperandoNuevoNumero || "0".equals(textoActual)) {
             campoPantalla.setText(digito);
             esperandoNuevoNumero = false;
         } else {
@@ -198,7 +324,7 @@ public class VentanaCalculadoraCientifica extends JFrame {
     /** Resuelve la operación pendiente (primerNumero operador segundoNumero). */
     private void calcularResultado() {
         if (operadorPendiente.isEmpty()) {
-            return; // no hay nada que calcular
+            return;
         }
         double segundoNumero = obtenerNumeroPantalla();
         double resultado = switch (operadorPendiente) {
@@ -251,7 +377,7 @@ public class VentanaCalculadoraCientifica extends JFrame {
     /** Borra el último dígito escrito. */
     private void borrarUltimoDigito() {
         if (esperandoNuevoNumero) {
-            return; // el número en pantalla es un resultado, no algo que se esté escribiendo
+            return;
         }
         String textoActual = campoPantalla.getText();
         boolean quedaUnSoloDigito = textoActual.length() == 1
@@ -275,7 +401,7 @@ public class VentanaCalculadoraCientifica extends JFrame {
     }
 
     // ===================================================================
-    // BLOQUE D: métodos de apoyo
+    // 6. MÉTODOS AUXILIARES DE PANTALLA Y FORMATO
     // ===================================================================
 
     /** Muestra un número en pantalla; el siguiente dígito empezará un número nuevo. */
